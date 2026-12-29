@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinic reception</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f4f6f8, #12161b); --card: light-dark(#fff, #1b2129);
+    --line: light-dark(#dde3ea, #2c3540); --muted: light-dark(#5d6b7a, #9aa7b5);
+    --accent: light-dark(#0b6e6e, #3bb5b0); --on-accent: light-dark(#fff, #06201f);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); font: 15px/1.45 system-ui, sans-serif; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+           padding: .8rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 1.15rem; color: var(--accent); }
+  h2 { margin: 0 0 .8rem; font-size: 1.05rem; }
+  h3 { font-size: .95rem; margin: 1.2rem 0 0; }
+  main { max-width: 68rem; margin: 0 auto; padding: 1.2rem; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.2rem; margin-bottom: 1.2rem; }
+  input, select, button { font: inherit; padding: .45rem .65rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary, nav button[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  form, .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.2rem; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: .8rem; }
+  th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  th, td { text-align: left; padding: .55rem .5rem; border-bottom: 1px solid var(--line); }
+  td:first-child { white-space: nowrap; }
+  td button { margin: 0 .25rem .25rem 0; padding: .25rem .55rem; font-size: .85rem; }
+  .badge { display: inline-block; padding: .1rem .6rem; border-radius: 99px; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+  .scheduled { background: #2f6fed26; color: light-dark(#1c4fb8, #8fb4ff); }
+  .completed { background: #1f9d5526; color: light-dark(#14703c, #6fdc9f); }
+  .cancelled { background: #8886; }
+  .no_show { background: #d9480f26; color: light-dark(#a8380c, #ff9d70); }
+  #toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 1; width: max-content; max-width: 92vw;
+           padding: .7rem 1.1rem; border-radius: 10px; background: #1f7a45; color: #fff; box-shadow: 0 6px 24px #0004; }
+  #toast.error { background: #b3261e; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; max-width: min(42rem, 94vw); }
+  dialog::backdrop { background: #0007; }
+  #login { max-width: 24rem; margin: 3rem auto; }
+  #loginForm { flex-direction: column; align-items: stretch; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Clinic reception</h1>
+  <div class="row" id="account" hidden><span id="who"></span><button id="logout" type="button">Log out</button></div>
+</header>
+<main>
+<section id="login">
+  <h2>Log in</h2>
+  <form id="loginForm">
+    <input name="username" placeholder="Username" autocomplete="username" required>
+    <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button class="primary">Log in</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <nav id="tabs">
+    <button type="button" data-tab="schedule">Schedule</button>
+    <button type="button" data-tab="patients">Patients</button>
+    <button type="button" data-tab="waiting">Waiting list</button>
+    <button type="button" data-tab="reports">Reports</button>
+  </nav>
+
+  <div id="schedule">
+    <section>
+      <h2>Day view</h2>
+      <div class="row">
+        <label>Date <input type="date" id="day"></label>
+        <label id="filterBox">Doctor <select id="filter"></select></label>
+      </div>
+      <div class="scroll"><table id="dayTable"></table></div>
+    </section>
+    <section id="bookBox">
+      <h2 id="bookTitle">Book an appointment</h2>
+      <form id="bookForm">
+        <span id="newOnly" class="row">
+          <input id="search" placeholder="Search patient" aria-label="Search patient">
+          <select id="patient" aria-label="Patient"></select>
+          <select id="doctor" aria-label="Doctor"></select>
+        </span>
+        <input type="date" id="bookDay" aria-label="Appointment date" required>
+        <select id="slot" aria-label="Time" required></select>
+        <input id="reason" placeholder="Reason (optional)" maxlength="255">
+        <button class="primary" id="bookBtn">Book</button>
+        <button type="button" id="waitBtn">Add to waiting list</button>
+        <button type="button" id="stopMove" hidden>Stop moving</button>
+      </form>
+    </section>
+  </div>
+
+  <div id="patients" hidden>
+    <section>
+      <h2>New patient</h2>
+      <form id="patientForm">
+        <input name="first_name" placeholder="First name" maxlength="60" required>
+        <input name="last_name" placeholder="Last name" maxlength="60" required>
+        <input name="email" type="email" placeholder="Email" required>
+        <input name="phone" placeholder="Phone (optional)" maxlength="25">
+        <label>Born <input name="date_of_birth" type="date" required></label>
+        <button class="primary">Register</button>
+      </form>
+    </section>
+    <section>
+      <h2>Patients</h2>
+      <input id="findPatient" placeholder="Search by name or email" aria-label="Search patients">
+      <div class="scroll"><table id="patientTable"></table></div>
+    </section>
+  </div>
+
+  <div id="waiting" hidden>
+    <section><h2>Waiting list</h2><div class="scroll"><table id="waitTable"></table></div></section>
+  </div>
+
+  <div id="reports" hidden>
+    <section><h2>Outstanding balances</h2><div class="scroll"><table id="owingTable"></table></div></section>
+    <section class="adminOnly"><h2>No-show rates</h2><div class="scroll"><table id="noShowTable"></table></div></section>
+    <section class="adminOnly"><h2>Net revenue</h2><div class="scroll"><table id="revenueTable"></table></div></section>
+  </div>
+</div>
+</main>
+
+<dialog id="moneyDialog">
+  <h2 id="moneyTitle"></h2>
+  <form id="moneyForm">
+    <label>Amount (R) <input id="amount" type="number" step="0.01" min="0.01" required></label>
+    <label>Method
+      <select id="method">
+        <option value="card">Card</option>
+        <option value="cash">Cash</option>
+        <option value="eft">EFT</option>
+        <option value="medical_aid">Medical aid</option>
+      </select>
+    </label>
+    <button class="primary">Save</button>
+    <button type="button" data-close>Close</button>
+  </form>
+</dialog>
+
+<dialog id="infoDialog">
+  <h2 id="infoTitle"></h2>
+  <div id="infoBody"></div>
+  <p><button type="button" data-close>Close</button></p>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let auth = "", user = null, moving = null, money = null;
+
+async function api(path, method = "GET", body) {
+  const res = await fetch(path, {
+    method,
+    headers: { Authorization: auth, ...(body && { "Content-Type": "application/json" }) },
+    body: body && JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check what you entered");
+  return data;
+}
+
+let toastTimer;
+function say(text, error = false) {
+  const toast = $("toast");
+  clearTimeout(toastTimer);
+  (document.querySelector("dialog[open]") || document.body).append(toast);
+  toast.textContent = text;
+  toast.className = error ? "error" : "";
+  toast.hidden = !text;
+  if (text) toastTimer = setTimeout(() => toast.hidden = true, 6000);
+}
+const run = fn => async (...args) => { try { await fn(...args); } catch (e) { say(e.message, true); } };
+
+// Only textContent and new Option are used, so patient-supplied text is never parsed as HTML
+function el(tag, ...children) { const e = document.createElement(tag); e.append(...children); return e; }
+function button(label, fn) { const b = el("button", label); b.type = "button"; b.onclick = run(fn); return b; }
+function badge(status) { const s = el("span", status.replace("_", "-")); s.className = "badge " + status; return s; }
+function fill(table, headings, rows, empty) {
+  const head = el("tr", ...headings.map(h => el("th", h)));
+  const body = rows.map(cells => el("tr", ...cells.map(c => el("td", c))));
+  if (!rows.length) { const td = el("td", empty); td.colSpan = headings.length; body.push(el("tr", td)); }
+  table.replaceChildren(el("thead", head), el("tbody", ...body));
+}
+const rand = n => `R${n.toFixed(2)}`;
+const when = s => s.slice(0, 16);
+const isDesk = () => user.role !== "doctor";
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Johannesburg" });
+
+$("loginForm").onsubmit = run(async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const bytes = new TextEncoder().encode(f.get("username") + ":" + f.get("password"));
+  auth = "Basic " + btoa(String.fromCharCode(...bytes));
+  user = await api("/me");
+  const doctors = await api("/doctors");
+  const name = d => `Dr ${d.first_name} ${d.last_name}`;
+  $("filter").replaceChildren(new Option("All doctors", ""), ...doctors.map(d => new Option(name(d), d.doctor_id)));
+  $("doctor").replaceChildren(...doctors.map(d => new Option(name(d), d.doctor_id)));
+  $("who").textContent = `${user.username} (${user.role})`;
+  $("bookBox").hidden = $("filterBox").hidden = $("tabs").hidden = !isDesk();
+  document.querySelectorAll(".adminOnly").forEach(s => s.hidden = user.role !== "admin");
+  $("day").value = $("bookDay").value = today();
+  e.target.reset();
+  say("");
+  $("login").hidden = true; $("app").hidden = $("account").hidden = false;
+  await showTab("schedule");
+  if (isDesk()) { await loadPatients(); await loadSlots(); }
+});
+$("logout").onclick = () => location.reload();
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+const loaders = { schedule: loadDay, patients: findPatients, waiting: loadWaiting, reports: loadReports };
+async function showTab(tab) {
+  for (const name in loaders) $(name).hidden = name !== tab;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab));
+  await loaders[tab]();
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = run(() => showTab(b.dataset.tab)));
+
+async function loadDay() {
+  const q = new URLSearchParams({ day: $("day").value });
+  if ($("filter").value) q.set("doctor_id", $("filter").value);
+  const list = await api("/appointments?" + q);
+  const headings = ["Time", "Patient", "Doctor", "Status", ...(isDesk() ? ["Paid"] : []), "Actions"];
+  fill($("dayTable"), headings, list.map(dayRow), "No appointments on this day.");
+}
+
+function dayRow(a) {
+  const actions = el("div");
+  const add = (label, fn) => actions.append(button(label, fn));
+  if (a.status === "scheduled") {
+    add("Completed", () => setStatus(a, "completed"));
+    add("No-show", () => setStatus(a, "no_show"));
+    if (isDesk()) { add("Cancel", () => setStatus(a, "cancelled")); add("Move", () => startMove(a)); }
+  }
+  if (isDesk()) {
+    if (["scheduled", "completed"].includes(a.status) && a.paid < a.fee) add("Take payment", () => askMoney(a, "payments"));
+    if (a.status === "cancelled" && a.paid > 0) add("Refund", () => askMoney(a, "refunds"));
+    add("History", () => showAudit(a));
+  }
+  return [`${a.start_time.slice(11, 16)}–${a.end_time.slice(11, 16)}`, a.patient_name, a.doctor_name,
+          badge(a.status), ...(isDesk() ? [`${rand(a.paid)} of ${rand(a.fee)}`] : []), actions];
+}
+
+async function setStatus(a, status) {
+  if (status === "cancelled" && !confirm(`Cancel ${a.patient_name}'s appointment?`)) return;
+  const result = await api(`/appointments/${a.appointment_id}/status`, "PATCH", { status });
+  await loadDay();
+  if (isDesk()) await loadSlots();
+  announce("Appointment updated", result.waiting);
+}
+
+function announce(message, waiting = []) {
+  if (waiting.length) message += `. Waiting for that day: ${waiting.map(w => `${w.patient_name} ${w.phone || ""}`.trim()).join(", ")}`;
+  say(message);
+}
+
+function askMoney(a, kind) {
+  money = { a, kind };
+  const refund = kind === "refunds";
+  const max = refund ? a.paid : a.fee - a.paid;
+  $("moneyTitle").textContent = `${refund ? "Refund to" : "Payment from"} ${a.patient_name}`;
+  $("amount").max = $("amount").value = max.toFixed(2);
+  $("moneyDialog").showModal();
+}
+
+$("moneyForm").onsubmit = run(async e => {
+  e.preventDefault();
+  const { a, kind } = money;
+  await api(`/appointments/${a.appointment_id}/${kind}`, "POST", { amount: Number($("amount").value), method: $("method").value });
+  $("moneyDialog").close();
+  await loadDay();
+  say(kind === "refunds" ? "Refund recorded" : "Payment recorded");
+});
+
+function showInfo(title, ...content) {
+  $("infoTitle").textContent = title;
+  $("infoBody").replaceChildren(...content);
+  $("infoDialog").showModal();
+}
+
+async function showAudit(a) {
+  const log = await api(`/appointments/${a.appointment_id}/history`);
+  const table = el("table");
+  fill(table, ["When", "Who", "Change"], log.map(r => [
+    when(r.changed_at), r.changed_by,
+    r.action === "booked" ? `Booked for ${when(r.new_start)}`
+      : r.action === "rescheduled" ? `Moved from ${when(r.old_start)} to ${when(r.new_start)}`
+      : `${r.old_status} to ${r.new_status}`.replaceAll("_", "-"),
+  ]));
+  showInfo(`History: ${a.patient_name}`, table);
+}
+
+async function findPatients() {
+  const q = new URLSearchParams({ search: $("findPatient").value.trim() });
+  const list = await api("/patients?" + q);
+  fill($("patientTable"), ["Name", "Email", "Phone", ""], list.map(p =>
+    [`${p.first_name} ${p.last_name}`, p.email, p.phone || "", button("View history", () => showPatient(p.patient_id))]),
+    "No patients found.");
+}
+
+async function showPatient(id) {
+  const h = await api(`/patients/${id}/history`);
+  const table = el("table");
+  fill(table, ["Date", "Doctor", "Status", "Paid"],
+    h.appointments.map(a => [when(a.start_time), a.doctor_name, badge(a.status), rand(a.paid)]), "No visits yet.");
+  showInfo(`${h.patient.first_name} ${h.patient.last_name}`,
+    el("p", `Born ${h.patient.date_of_birth} · No-shows: ${h.no_shows} · Total paid: ${rand(h.total_paid)}`), table);
+}
+
+$("patientForm").onsubmit = run(async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(e.target));
+  body.phone = body.phone || null;
+  await api("/patients", "POST", body);
+  e.target.reset();
+  await findPatients();
+  await loadPatients();
+  say("Patient registered");
+});
+
+async function loadWaiting() {
+  const list = await api("/waiting-list");
+  fill($("waitTable"), ["Date", "Patient", "Phone", "Doctor", ""], list.map(w => [
+    w.wanted_date, w.patient_name, w.phone || "", w.doctor_name,
+    el("div", button("Book", () => bookFromList(w)), button("Remove", async () => {
+      await fetch(`/waiting-list/${w.wait_id}`, { method: "DELETE", headers: { Authorization: auth } });
+      await loadWaiting();
+    })),
+  ]), "Nobody is waiting.");
+}
+
+async function bookFromList(w) {
+  endMove();
+  await showTab("schedule");
+  $("patient").replaceChildren(new Option(w.patient_name, w.patient_id));
+  $("doctor").value = w.doctor_id;
+  $("bookDay").value = w.wanted_date;
+  await loadSlots();
+  $("bookBox").scrollIntoView();
+}
+
+async function loadReports() {
+  const owing = await api("/reports/outstanding");
+  fill($("owingTable"), ["Visit", "Patient", "Doctor", "Balance"],
+    owing.map(r => [when(r.start_time), r.patient_name, r.doctor_name, rand(r.balance)]), "Nothing outstanding.");
+  if (user.role !== "admin") return;
+  const [noShows, revenue] = await Promise.all([api("/reports/no-shows"), api("/reports/revenue")]);
+  fill($("noShowTable"), ["Doctor", "Past visits", "No-shows", "Rate"],
+    noShows.map(r => [r.doctor, r.total_past_appts, r.no_shows, `${r.no_show_pct}%`]), "No past visits.");
+  fill($("revenueTable"), ["Month", "Specialty", "Revenue"],
+    revenue.map(r => [r.month, r.specialty, rand(r.revenue)]), "No revenue yet.");
+}
+
+async function startMove(a) {
+  moving = a;
+  $("bookTitle").textContent = `Move ${a.patient_name} with ${a.doctor_name}`;
+  $("newOnly").hidden = $("reason").hidden = $("waitBtn").hidden = true;
+  $("stopMove").hidden = false;
+  $("bookBtn").textContent = "Move appointment";
+  $("bookDay").value = a.start_time.slice(0, 10);
+  await loadSlots();
+  $("bookBox").scrollIntoView();
+}
+function endMove() {
+  moving = null;
+  $("bookTitle").textContent = "Book an appointment";
+  $("newOnly").hidden = $("reason").hidden = $("waitBtn").hidden = false;
+  $("stopMove").hidden = true;
+  $("bookBtn").textContent = "Book";
+}
+$("stopMove").onclick = run(async () => { endMove(); await loadSlots(); });
+
+async function loadPatients() {
+  const q = new URLSearchParams({ search: $("search").value.trim() });
+  const list = await api("/patients?" + q);
+  $("patient").replaceChildren(...list.map(p => new Option(`${p.first_name} ${p.last_name} (${p.email})`, p.patient_id)));
+}
+
+// A moved appointment keeps its length, so ask for slots of that size
+const length = () => moving ? (new Date(moving.end_time.replace(" ", "T")) - new Date(moving.start_time.replace(" ", "T"))) / 60000 : 30;
+
+let slotRequest = 0;
+async function loadSlots() {
+  const doctor = moving ? moving.doctor_id : $("doctor").value, day = $("bookDay").value, mine = ++slotRequest;
+  if (!doctor || !day) return;
+  const size = Math.min(120, Math.max(10, length()));
+  const free = await api(`/doctors/${doctor}/availability?day=${day}&slot_minutes=${size}`);
+  if (mine !== slotRequest) return;
+  $("slot").replaceChildren(...free.map(s => new Option(s.slot_start.slice(11, 16), s.slot_start.replace(" ", "T"))));
+  if (!free.length) $("slot").append(new Option("No free slots", ""));
+}
+
+$("day").onchange = $("filter").onchange = run(loadDay);
+$("doctor").onchange = $("bookDay").onchange = run(loadSlots);
+$("search").oninput = run(loadPatients);
+$("findPatient").oninput = run(findPatients);
+
+$("waitBtn").onclick = run(async () => {
+  if (!$("patient").value) throw new Error("Choose a patient first");
+  await api("/waiting-list", "POST", {
+    patient_id: Number($("patient").value), doctor_id: Number($("doctor").value), wanted_date: $("bookDay").value,
+  });
+  say("Added to the waiting list");
+});
+
+$("bookForm").onsubmit = run(async e => {
+  e.preventDefault();
+  const start_time = $("slot").value, was = moving;
+  let waiting = [];
+  if (was) {
+    ({ waiting } = await api(`/appointments/${was.appointment_id}`, "PATCH", { start_time }));
+    endMove();
+  } else {
+    if (!$("patient").value) throw new Error("Choose a patient first");
+    await api("/appointments", "POST", {
+      patient_id: Number($("patient").value), doctor_id: Number($("doctor").value),
+      start_time, reason: $("reason").value || null,
+    });
+    $("reason").value = "";
+  }
+  $("day").value = start_time.slice(0, 10);
+  await loadDay(); await loadSlots();
+  announce(was ? "Appointment moved" : "Appointment booked", waiting);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: clinic
+      MYSQL_USER: clinic_app
+      MYSQL_PASSWORD: clinic_pass
+      TZ: Africa/Johannesburg  # NOW() must be clinic local time
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:ro
+      - clinic_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_USER: clinic_app
+      DB_PASSWORD: clinic_pass
+      DB_NAME: clinic
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  reminders:
+    build: .
+    command: python -m app.reminders --every 3600
+    environment:
+      DB_HOST: db
+      DB_USER: clinic_app
+      DB_PASSWORD: clinic_pass
+      DB_NAME: clinic
+      TZ: Africa/Johannesburg
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  clinic_data:

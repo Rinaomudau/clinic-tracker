@@ -1,0 +1,8 @@
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+PyMySQL==1.1.*
+cryptography
+email-validator==2.*
+pydantic==2.*
+httpx==0.27.*
+pytest==8.*
