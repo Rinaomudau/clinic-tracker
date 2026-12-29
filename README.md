@@ -23,8 +23,8 @@ A MySQL-backed appointment system for a small clinic, with a REST API and a rece
 docker compose up --build
 ```
 
-- Reception screen: http://localhost:8000
-- API docs (Swagger UI): http://localhost:8000/docs (use **Authorize** to log in)
+- Reception screen: http://localhost:8001
+- API docs (Swagger UI): http://localhost:8001/docs (use **Authorize** to log in)
 - Demo logins:
 
   | Username | Password | Role |
